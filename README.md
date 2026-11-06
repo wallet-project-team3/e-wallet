@@ -1,2 +1,1 @@
-# e-wallet
-Application de gestion de portefeuille électronique multidevise
+# E-Wallet project - First Commit

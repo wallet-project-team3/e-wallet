@@ -1,1 +1,1 @@
-# E-Wallet project - First Commit
+# E-Wallet Project

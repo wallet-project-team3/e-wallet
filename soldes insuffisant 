@@ -1,0 +1,3 @@
+if (senderWallet.balance().compareTo(quote.senderDebit()) < 0) {
+    throw new WalletException("Solde insuffisant : il faut " + quote.senderDebit() + " ...");
+}

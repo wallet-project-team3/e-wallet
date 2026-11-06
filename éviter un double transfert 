@@ -1,0 +1,3 @@
+if (txRepo.exists(c, req.requestId())) {
+    throw new WalletException("Identifiant de transaction en double : " + req.requestId());
+}

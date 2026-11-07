@@ -1,0 +1,104 @@
+import hashlib
+import hmac
+import os
+import sqlite3
+import time
+
+
+class Authentification:
+    def __init__(self, base="utilisateurs.db"):
+        self.base = base
+        with sqlite3.connect(self.base) as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS utilisateurs (
+                    nom TEXT PRIMARY KEY,
+                    sel BLOB NOT NULL,
+                    hash_mot_de_passe BLOB NOT NULL,
+                    verrouille INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+
+    def creer_utilisateur(self, nom, mot_de_passe):
+        """Enregistre le compte avec un hash du mot de passe, pas le mot de passe brut."""
+        sel = os.urandom(16)
+        hash_mdp = hashlib.scrypt(
+            mot_de_passe.encode(),
+            salt=sel,
+            n=2**14,
+            r=8,
+            p=1
+        )
+
+        with sqlite3.connect(self.base) as db:
+            db.execute(
+                """INSERT INTO utilisateurs (nom, sel, hash_mot_de_passe)
+                   VALUES (?, ?, ?)""",
+                (nom, sel, hash_mdp)
+            )
+
+    def authentifier(self, nom, mot_de_passe, verifier_empreinte):
+        """
+        verifier_empreinte(nom) doit demander une empreinte au lecteur et
+        renvoyer True si elle est validée, False sinon.
+        """
+        with sqlite3.connect(self.base) as db:
+            utilisateur = db.execute(
+                """SELECT sel, hash_mot_de_passe, verrouille
+                   FROM utilisateurs WHERE nom = ?""",
+                (nom,)
+            ).fetchone()
+
+        if utilisateur is None:
+            return False, "Utilisateur inconnu."
+
+        sel, hash_enregistre, verrouille = utilisateur
+        hash_saisi = hashlib.scrypt(
+            mot_de_passe.encode(),
+            salt=sel,
+            n=2**14,
+            r=8,
+            p=1
+        )
+
+        if not hmac.compare_digest(hash_saisi, hash_enregistre):
+            return False, "Mot de passe incorrect."
+
+        if verrouille:
+            # Un compte verrouillé reste bloqué jusqu'à une validation biométrique.
+            if verifier_empreinte(nom):
+                with sqlite3.connect(self.base) as db:
+                    db.execute(
+                        "UPDATE utilisateurs SET verrouille = 0 WHERE nom = ?",
+                        (nom,)
+                    )
+                return True, "Empreinte validée : compte déverrouillé."
+            return False, "Compte verrouillé : empreinte non validée."
+
+        for essai in range(2):
+            if verifier_empreinte(nom):
+                return True, "Authentification réussie."
+
+            if essai == 0:
+                print("Empreinte non reconnue. Veuillez réessayer.")
+
+        with sqlite3.connect(self.base) as db:
+            db.execute(
+                "UPDATE utilisateurs SET verrouille = 1 WHERE nom = ?",
+                (nom,)
+            )
+
+        return False, "Deux échecs : compte verrouillé."
+
+
+# Exemple d'intégration :
+def verifier_empreinte(nom):
+    # Remplacer par l'appel au lecteur/SDK biométrique.
+    # Cette fonction doit renvoyer True uniquement après validation
+    # de l'empreinte par le système biométrique.
+    raise NotImplementedError("Connectez ici le lecteur d'empreintes.")
+
+# auth = Authentification()
+# auth.creer_utilisateur("alice", "un-mot-de-passe-long")
+# succes, message = auth.authentifier("alice", "un-mot-de-passe-long",
+#                                     verifier_empreinte)
+# print(message)
